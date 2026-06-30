@@ -5,6 +5,15 @@
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
 <title>业务百宝箱</title>
+<script>
+var _hmt = _hmt || [];
+(function() {
+  var hm = document.createElement("script");
+  hm.src = "https://hm.baidu.com/hm.js?ee96dd1b7d4340c2ad424e475c11a1e7";
+  var s = document.getElementsByTagName("script")[0];
+  s.parentNode.insertBefore(hm, s);
+})();
+</script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%}
@@ -135,12 +144,20 @@ var state = {
 // ===== STORAGE =====
 function getFavs(){ try{return JSON.parse(localStorage.getItem('tb_fav')||'[]')}catch(e){return[]} }
 function isFav(id){ return getFavs().indexOf(id) >= 0 }
-function toggleFav(id){ var l=getFavs(),i=l.indexOf(id); if(i>=0)l.splice(i,1);else l.push(id); localStorage.setItem('tb_fav',JSON.stringify(l)) }
+function toggleFav(id, title){ var l=getFavs(),i=l.indexOf(id); var action; if(i>=0){l.splice(i,1);action='fav_off';}else{l.push(id);action='fav_on';} localStorage.setItem('tb_fav',JSON.stringify(l)); track('doc',action,title); }
 function getHist(){ try{return JSON.parse(localStorage.getItem('tb_hist')||'[]')}catch(e){return[]} }
-function addHist(d){ var l=getHist().filter(function(x){return x.id!==d.id}); l.unshift({id:d.id,title:d.title,sub:d.sub,url:d.url,type:d.type,typeStyle:d.typeStyle,cover:d.cover,reads:d.reads,liked:d.liked,at:Date.now()}); localStorage.setItem('tb_hist',JSON.stringify(l.slice(0,30))) }
+function addHist(d, sourceTab, sourceSub){ var l=getHist().filter(function(x){return x.id!==d.id}); l.unshift({id:d.id,title:d.title,sub:d.sub,url:d.url,type:d.type,typeStyle:d.typeStyle,cover:d.cover,reads:d.reads,liked:d.liked,at:Date.now()}); localStorage.setItem('tb_hist',JSON.stringify(l.slice(0,30))); track('doc','open',d.title+'|'+sourceTab+'|'+sourceSub); }
 function getRQ(){ try{return JSON.parse(localStorage.getItem('tb_rq')||'[]')}catch(e){return[]} }
 function addRQ(q){ var l=getRQ().filter(function(x){return x!==q}); l.unshift(q); localStorage.setItem('tb_rq',JSON.stringify(l.slice(0,10))) }
 function clearRQ(){ localStorage.setItem('tb_rq','[]') }
+
+// ===== TRACKING =====
+var _searchTimer;
+function track(category, action, label){ try{ _hmt.push(['_trackEvent', category, action, label||'', 0]); }catch(e){} }
+var _sessionInteractions = 0;
+function trackInteraction(){ _sessionInteractions++; }
+var _lastView = '';
+function trackPage(view){ if(view !== _lastView){ track('page','enter',view); _lastView = view; } }
 
 // ===== SEARCH =====
 function searchAll(q){
@@ -161,18 +178,19 @@ function getDocs(pk,sk){ return DOCS_BY_KEY[pk+'|'+sk]||[] }
 function getSubs(pk){ return SECONDARY_TABS[pk]||[] }
 
 // ===== RENDER DOC CARD =====
-function renderDocCard(d){
+function renderDocCard(d, sourceTab, sourceSub){
   var hasUrl = d.url && d.url.indexOf('http')===0;
   var fav = isFav(d.id);
-  return '<div class="doc-card fade-up '+(hasUrl?'':'no-url')+'" '+(hasUrl?'onclick="window.open(\''+esc(d.url).replace(/'/g,"\\'")+'\',\'_blank\')"':'')+'>'
+  var sourceInfo = sourceTab ? "'"+esc(sourceTab)+"','"+esc(sourceSub)+"'" : "''";
+  return '<div class="doc-card fade-up '+(hasUrl?'':'no-url')+'" '+(hasUrl?'onclick="trackInteraction();addHist('+JSON.stringify(d).replace(/</g,'\\u003c')+', '+sourceInfo+');window.open(\''+esc(d.url).replace(/'/g,"\\'")+'\',\'_blank\')"':'')+'>'
     + (d.cover ? '<img src="'+esc(d.cover)+'" class="cover"/>' : '<div class="icon-block '+d.typeStyle.tone+'">'+esc(d.typeStyle.label)+'</div>')
     + '<div class="info">'
     + '<div class="title">'+esc(d.title)+'</div>'
     + '<div class="meta"><span class="tag">#'+esc(d.sub)+'</span><span style="color:#94A3B8">·</span><span>👁 '+(d.reads||0).toLocaleString()+'</span></div>'
     + '<div class="actions">'
-    + '<span class="fav '+(fav?'on':'')+'" onclick="event.stopPropagation();toggleFav(\''+esc(d.id).replace(/'/g,"\\'")+'\');render()">'+(fav?'★':'☆')+'</span>'
+    + '<span class="fav '+(fav?'on':'')+'" onclick="event.stopPropagation();toggleFav(\''+esc(d.id).replace(/'/g,"\\'")+'\', \''+esc(d.title).replace(/'/g,"\\'")+'\');render()">'+(fav?'★':'☆')+'</span>'
     + (hasUrl
-      ? '<button class="open-btn" onclick="event.stopPropagation();addHist('+JSON.stringify(d).replace(/</g,'\\u003c')+');window.open(\''+esc(d.url).replace(/'/g,"\\'")+'\',\'_blank\')">打开 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7"/><path d="M7 7h10v10"/></svg></button>'
+      ? '<button class="open-btn" onclick="event.stopPropagation();trackInteraction();addHist('+JSON.stringify(d).replace(/</g,'\\u003c')+', '+sourceInfo+');window.open(\''+esc(d.url).replace(/'/g,"\\'")+'\',\'_blank\')">打开 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7"/><path d="M7 7h10v10"/></svg></button>'
       : '<span style="margin-left:auto;font-size:11px;color:#94A3B8">暂无链接</span>')
     + '</div></div></div>';
 }
@@ -201,14 +219,14 @@ function renderToolbox(){
 
   h += '<div class="primary-tabs">';
   PRIMARY_TABS.forEach(function(t){
-    h += '<button class="'+(state.primary===t.key?'active':'')+'" onclick="state.primary=\''+t.key+'\';state.sub=(SECONDARY_TABS[\''+t.key+'\']||[])[0]||\'\';state.search=\'\';render()">'+esc(t.name)+'</button>';
+    h += '<button class="'+(state.primary===t.key?'active':'')+'" onclick="state.primary=\''+t.key+'\';state.sub=(SECONDARY_TABS[\''+t.key+'\']||[])[0]||\'\';state.search=\'\';_hmt.push(['_trackEvent','tab','primary',t.name,0]);render()">'+esc(t.name)+'</button>';
   });
   h += '</div>';
 
   if(subs.length > 0){
     h += '<div class="secondary-chips">';
     subs.forEach(function(s){
-      h += '<button class="chip '+(state.sub===s?'active':'')+'" onclick="state.sub=\''+esc(s)+'\';render()">'+esc(s)+'</button>';
+      h += '<button class="chip '+(state.sub===s?'active':'')+'" onclick="state.sub=\''+esc(s)+'\';_hmt.push(['_trackEvent','tab','secondary',s,0]);render()">'+esc(s)+'</button>';
     });
     h += '</div>';
   }
@@ -219,7 +237,7 @@ function renderToolbox(){
   if(docs.length===0){
     h += '<div class="empty"><div class="icon">🔎</div><div>该分类暂无资料</div></div>';
   } else {
-    docs.forEach(function(d){ h += renderDocCard(d) });
+    docs.forEach(function(d){ h += renderDocCard(d, state.primary, state.sub) });
   }
   h += '</div>';
   return h;
@@ -233,7 +251,7 @@ function renderSearch(){
   var h = '<div class="hero-bg hero-pattern" style="padding:44px 16px 16px;color:#fff">';
   h += '<div style="font-size:17px;font-weight:600;margin-bottom:12px">搜索</div>';
   h += '<label class="search-pill"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2E5BFF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.5" y2="16.5"/></svg>';
-  h += '<input id="search-input" value="'+esc(state.searchQuery)+'" placeholder="搜索资料、话术、案例" oninput="state.searchQuery=this.value;render()"/>';
+  h += '<input id="search-input" value="'+esc(state.searchQuery)+'" placeholder="搜索资料、话术、案例" oninput="state.searchQuery=this.value;_searchTimer&&clearTimeout(_searchTimer);_searchTimer=setTimeout(function(){var q=state.searchQuery.trim();if(q){track('search','query',q);var r=searchAll(q);if(r.length===0)track('search','no_result',q);}},800);render()"/>';
   h += (state.searchQuery?'<button class="search-clear" onclick="state.searchQuery=\'\';render()">×</button>':'');
   h += '</label></div>';
 
@@ -243,7 +261,7 @@ function renderSearch(){
     if(results.length===0){
       h += '<div class="empty"><div class="icon">🔎</div><div>没有找到「'+esc(state.searchQuery)+'」</div></div>';
     } else {
-      results.forEach(function(d){ h += renderDocCard(d) });
+      results.forEach(function(d){ h += renderDocCard(d, 'search', state.searchQuery) });
     }
     h += '</div>';
   } else {
@@ -256,7 +274,7 @@ function renderSearch(){
     }
     h += '<div style="font-size:14px;font-weight:600;color:#1F2937;margin-bottom:12px">热门搜索</div>';
     HOT.forEach(function(q,i){
-      h += '<button class="hot-item" onclick="state.searchQuery=\''+esc(q)+'\';render()">';
+      h += '<button class="hot-item" onclick="state.searchQuery=\''+esc(q)+'\';track('search','query',q);render()">';
       h += '<span class="hot-rank '+(i<3?'top':'normal')+'">'+(i+1)+'</span>';
       h += '<span style="color:#1F2937">'+esc(q)+'</span>';
       if(i<3) h += '<span class="hot-tag">HOT</span>';
@@ -310,7 +328,7 @@ function render(){
   var items=[{key:'toolbox',icon:'📦',label:'百宝箱'},{key:'search',icon:'🔍',label:'搜索'},{key:'analytics',icon:'📊',label:'数据'}];
   h += '<div class="tabbar">';
   items.forEach(function(it){
-    h += '<button class="'+(state.view===it.key?'active':'')+'" onclick="state.view=\''+it.key+'\';render()"><span class="icon">'+it.icon+'</span><span>'+it.label+'</span></button>';
+    h += '<button class="'+(state.view===it.key?'active':'')+'" onclick="state.view=\''+it.key+'\';trackPage(\''+it.label+'\');trackInteraction();render()"><span class="icon">'+it.icon+'</span><span>'+it.label+'</span></button>';
   });
   h += '</div>';
 
@@ -328,6 +346,18 @@ function render(){
 }
 
 render();
+
+// ===== BOUNCE DETECTION =====
+trackPage('百宝箱');
+var _enterTime = Date.now();
+window.addEventListener('beforeunload', function(){
+  var staySec = Math.round((Date.now() - _enterTime) / 1000);
+  if(_sessionInteractions === 0){
+    track('page','bounce',String(staySec));
+  } else {
+    track('page','stay',String(staySec)+'|interactions='+_sessionInteractions);
+  }
+});
 </script>
 </body>
 </html>
